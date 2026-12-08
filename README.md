@@ -1,4 +1,4 @@
-# jeeCracker
+# CrackJEE
 ## Run
 Needs Node 22+ and Android Studio.
 
