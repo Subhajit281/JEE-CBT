@@ -1,0 +1,112 @@
+{
+ "title": "Mock Paper 1 – Mixed",
+ "minutes": 30,
+ "marking": {
+  "mcq": {
+   "correct": 4,
+   "wrong": 1
+  },
+  "num": {
+   "correct": 4,
+   "wrong": 0
+  }
+ },
+ "questions": [
+  {
+   "subject": "Physics",
+   "type": "mcq",
+   "text": "A particle moves on a straight line with $v=3t^2$ m/s. Its displacement from t = 0 to t = 2 s is:",
+   "options": [
+    "4 m",
+    "8 m",
+    "12 m",
+    "24 m"
+   ],
+   "answer": 1,
+   "solution": "$s=\\int_0^2 3t^2\\,dt=[t^3]_0^2=8$ m"
+  },
+  {
+   "subject": "Physics",
+   "type": "mcq",
+   "text": "The SI unit of magnetic flux is:",
+   "options": [
+    "Tesla",
+    "Weber",
+    "Henry",
+    "Gauss"
+   ],
+   "answer": 1,
+   "solution": "Flux = B × A, measured in weber (Wb)."
+  },
+  {
+   "subject": "Physics",
+   "type": "num",
+   "text": "Kinetic energy (in J) of a 2 kg body moving at 3 m/s.",
+   "answer": 9,
+   "solution": "$K=\\frac12 mv^2=\\frac12\\cdot2\\cdot9=9$ J"
+  },
+  {
+   "subject": "Chemistry",
+   "type": "mcq",
+   "text": "Which element has the highest electronegativity?",
+   "options": [
+    "Cl",
+    "F",
+    "O",
+    "N"
+   ],
+   "answer": 1
+  },
+  {
+   "subject": "Chemistry",
+   "type": "mcq",
+   "text": "The hybridisation of carbon in methane is:",
+   "options": [
+    "sp",
+    "sp²",
+    "sp³",
+    "sp³d"
+   ],
+   "answer": 2
+  },
+  {
+   "subject": "Chemistry",
+   "type": "num",
+   "text": "pH of a 0.01 M HCl solution.",
+   "answer": 2,
+   "solution": "$pH=-\\log(0.01)=2$"
+  },
+  {
+   "subject": "Mathematics",
+   "type": "mcq",
+   "text": "The minimum value of $f(x)=x^2-4x+3$ is:",
+   "options": [
+    "−1",
+    "0",
+    "1",
+    "3"
+   ],
+   "answer": 0,
+   "solution": "$f(x)=(x-2)^2-1$, so the minimum is $-1$."
+  },
+  {
+   "subject": "Mathematics",
+   "type": "mcq",
+   "text": "The value of $\\sin 30^\\circ+\\cos 60^\\circ$ is:",
+   "options": [
+    "1/2",
+    "1",
+    "3/2",
+    "2"
+   ],
+   "answer": 1
+  },
+  {
+   "subject": "Mathematics",
+   "type": "num",
+   "text": "Number of distinct arrangements of the letters of the word LEVEL.",
+   "answer": 30,
+   "solution": "$\\frac{5!}{2!\\,2!}=30$"
+  }
+ ]
+}

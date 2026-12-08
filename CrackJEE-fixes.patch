@@ -1,0 +1,736 @@
+diff -ruN a/README.md b/README.md
+--- a/README.md	2026-12-08 21:32:05.973010413 +0530
++++ b/README.md	2026-12-08 21:32:47.044597801 +0530
+@@ -1,4 +1,4 @@
+-# JEE CBT
++# CrackJEE
+ ## Run
+ Needs Node 22+ and Android Studio.
+ 
+@@ -8,6 +8,11 @@
+     npx cap add android          # first time only
+     npx cap sync && npx cap open android
+ 
++## Paper names
++Name papers "Mock Paper N – Subject" (Subject = Physics, Chemistry, Mathematics or Mixed). Set `"group"` in index.json
++(defaults to the subject, or "Mixed" when a paper has several) and the Mock papers tab gets a filter chip for it.
++Finished tests appear in the Attempted tab. The app opens with a 3.2 s logo loader and uses the white theme by default.
++
+ ## Add papers
+ Put one JSON file per paper in www/papers/ (format: sample.json) and list it in index.json.
+ `answer` is the option position starting at 0 (A=0, D=3), or the number for `num`.
+diff -ruN a/capacitor.config.json b/capacitor.config.json
+--- a/capacitor.config.json	2026-12-08 21:32:05.973203486 +0530
++++ b/capacitor.config.json	2026-12-08 21:32:47.044637727 +0530
+@@ -1 +1 @@
+-{"appId":"com.example.jeecbt","appName":"JEE CBT","webDir":"www"}
++{"appId":"com.example.crackjee","appName":"CrackJEE","webDir":"www"}
+diff -ruN a/package.json b/package.json
+--- a/package.json	2026-12-08 21:32:05.973237539 +0530
++++ b/package.json	2026-12-08 21:32:47.044646074 +0530
+@@ -1,5 +1,5 @@
+ {
+- "name": "jee-cbt",
++ "name": "crackjee",
+  "version": "1.1.0",
+  "private": true,
+  "scripts": {
+diff -ruN a/scripts/import_dataset.py b/scripts/import_dataset.py
+--- a/scripts/import_dataset.py	2026-12-08 21:32:05.973169386 +0530
++++ b/scripts/import_dataset.py	2026-12-08 21:32:47.044626894 +0530
+@@ -39,14 +39,15 @@
+                     papers.setdefault((subject, row["source_paper"]), []).append(q)
+                 else:
+                     skipped += 1
+-    index = []
++    index, nth = [], {}
+     for n, ((subject, source), qs) in enumerate(sorted(papers.items()), 1):
+         qs.sort(key=order)
+-        title = f"{subject.title()}: {source.removesuffix('.docx')}"
++        nth[subject] = nth.get(subject, 0) + 1
++        title = f"Mock Paper {nth[subject]} – {subject.title()}"
+         meta = {"title": title, "minutes": math.ceil(len(qs) * 2.4)}
+         name = f"p{n:03}.json"
+         (OUT / name).write_text(json.dumps({**meta, "questions": qs}, ensure_ascii=False), encoding="utf-8")
+-        index.append({**meta, "file": name, "count": len(qs), "subjects": sorted({q["subject"] for q in qs if q.get("subject")}), "marks": 4 * len(qs)})
++        index.append({**meta, "file": name, "count": len(qs), "subjects": sorted({q["subject"] for q in qs if q.get("subject")}), "marks": 4 * len(qs), "group": subject.title()})
+     (OUT / "index.json").write_text(json.dumps(index, ensure_ascii=False), encoding="utf-8")
+     print(f"{len(index)} papers, {sum(map(len, papers.values()))} questions, {skipped} skipped")
+ 
+diff -ruN a/www/app.js b/www/app.js
+--- a/www/app.js	2026-12-08 21:32:05.972592802 +0530
++++ b/www/app.js	2026-12-08 21:32:47.044405013 +0530
+@@ -8,15 +8,19 @@
+ const rm=k=>{try{localStorage.removeItem(k)}catch{}};
+ const I={sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',moon:'<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/>',back:'<path d="M19 12H5M11 6l-6 6 6 6"/>',next:'<path d="M5 12h14M13 6l6 6-6 6"/>',prev:'<path d="m15 6-6 6 6 6"/>',go:'<path d="m9 6 6 6-6 6"/>',check:'<path d="m5 12.5 4.5 4.5L19 7"/>',x:'<path d="M6 6l12 12M18 6 6 18"/>',flag:'<path d="M6 3v18M6 4h11l-2 4 2 4H6"/>',redo:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',grid:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',send:'<path d="M22 2 11 13"/><path d="M22 2l-7 20-4-9-9-4z"/>',play:'<path d="M7 4.5v15l13-7.5z"/>',timer:'<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/>',list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',award:'<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/>',trash:'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/>',pause:'<path d="M8 5v14M16 5v14"/>'};
+ const ic=(n,s=20,c='')=>`<svg class="ic ${c}" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
+-const LOGO='<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="7.5" cy="7.5" r="3"/><circle cx="16.5" cy="7.5" r="3"/><circle cx="7.5" cy="16.5" r="3"/><circle cx="16.5" cy="16.5" r="3.4" fill="currentColor"/></svg>';
++const mark=(n=26)=>`<svg width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="7.5" cy="7.5" r="3"/><circle cx="16.5" cy="7.5" r="3"/><circle cx="7.5" cy="16.5" r="3"/><circle cx="16.5" cy="16.5" r="3.4" fill="currentColor"/></svg>`;
++const pl=(n,w)=>`${n} ${w}${n==1?'':'s'}`;
++// Same header on every screen: logo + title in the brand colour (back button on inner screens)
++const hdr=(t,sub,bk)=>`<header class="top"><div class="brand">${bk?`<button class="ib" data-a="back" aria-label="Back">${ic('back')}</button>`:''}<span class="logo${bk?' sm':''}">${mark(bk?18:26)}</span><div><h1>${t}</h1>${sub?`<p>${esc(sub)}</p>`:''}</div></div><button class="ib" data-a="theme" aria-label="Switch theme">${tIcon()}</button></header>`;
+ const hms=s=>[s/3600,s/60%60,s%60].map(n=>String(Math.floor(n)).padStart(2,'0')).join(':');
+ const dur=s=>{s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?`${h}h ${m}m`:`${m}m ${s%60}s`};
+ const sg=n=>n>0?'+'+n:n<0?'−'+-n:'0';
+ const pc=(a,b)=>b>0?Math.max(0,Math.round(a/b*100)):0;
+ const dark=()=>document.documentElement.dataset.theme==='dark';
+-document.documentElement.dataset.theme=get('theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
++document.documentElement.dataset.theme=get('theme')==='dark'?'dark':'light'; // default: white theme
++document.querySelector('meta[name=theme-color]').content=dark()?'#0A0F20':'#FFFFFF';
+ const tIcon=()=>ic(dark()?'sun':'moon');
+-function theme(){const d=document.documentElement.dataset;d.theme=dark()?'light':'dark';put('theme',d.theme);document.querySelector('meta[name=theme-color]').content=dark()?'#0A0F20':'#EFF2F8';document.querySelectorAll('[data-a=theme]').forEach(b=>b.innerHTML=tIcon())}
++function theme(){const d=document.documentElement.dataset;d.theme=dark()?'light':'dark';put('theme',d.theme);document.querySelector('meta[name=theme-color]').content=dark()?'#0A0F20':'#FFFFFF';document.querySelectorAll('[data-a=theme]').forEach(b=>b.innerHTML=tIcon())}
+ const math=e=>window.renderMathInElement?.(e,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],throwOnError:false});
+ 
+ /* ---------- data ---------- */
+@@ -31,7 +35,7 @@
+ 
+ /* ---------- state ---------- */
+ let S=get('attempt'),list=[],ready=0,tick,route='home',depth=0,layer=null,wait=null,P=null,V=null,WN={},armed=0,M=[];
+-let H=get('history')||[],RF={st:'all',sub:'all',n:20};
++let H=get('history')||[],RF={st:'all',sub:'all',n:20},TAB='papers',GF='all';
+ if(S){S.paper=get('attempt_paper');if(!S.paper||S.over)S=null;else{prep(S.paper);S.paused=!!S.paused;S.minutes=S.minutes||S.paper.minutes}}
+ const save=()=>{const{paper,...r}=S;put('attempt',r)};
+ const stOf=n=>{const a=S.ans[n]!==undefined,m=S.mark[n];return a&&m?'am':m?'mk':a?'an':S.seen[n]?'na':'nv'};
+@@ -69,13 +73,21 @@
+ /* ---------- home ---------- */
+ const fact=(i,t)=>`<span class="fact">${ic(i,16)}${t}</span>`;
+ const best=f=>Math.max(-1,...H.filter(h=>h.file===f).map(h=>pc(h.score,h.total)));
+-const card=p=>{const b=best(p.file);return `<button class="pc" data-a="open:${esc(p.file)}"><div><h3>${esc(p.title)}</h3><div class="facts">${fact('timer',p.minutes+' min')}${p.count?fact('list',p.count+' questions'):''}${p.marks?fact('award',p.marks+' marks'):''}</div>${p.subjects?`<div class="chips">${p.subjects.map((n,k)=>`<span class="chip" style="--sc:${SC(n,k)}"><i></i>${esc(n)}</span>`).join('')}</div>`:''}</div><div class="side">${S&&S.file===p.file?'<b class="badge warn">In progress</b>':b>=0?`<b class="badge">Best ${b}%</b>`:''}${ic('go')}</div></button>`};
++const card=p=>{const b=best(p.file);return `<button class="pc" data-a="open:${esc(p.file)}"><div><h3>${esc(p.title)}</h3><div class="facts">${fact('timer',p.minutes+' min')}${p.count?fact('list',pl(p.count,'question')):''}${p.marks?fact('award',p.marks+' marks'):''}</div>${p.subjects?`<div class="chips">${p.subjects.map((n,k)=>`<span class="chip" style="--sc:${SC(n,k)}"><i></i>${esc(n)}</span>`).join('')}</div>`:''}</div><div class="side">${S&&S.file===p.file?'<b class="badge warn">In progress</b>':b>=0?`<b class="badge">Best ${b}%</b>`:''}${ic('go')}</div></button>`};
+ const hrow=h=>{const p=pc(h.score,h.total);return `<div class="hrow"><button class="hm" data-a="hopen:${h.id}"><b class="pchip ${p>=60?'ok':p>=35?'mid':'bad'}">${p}%</b><span><b>${esc(h.title)}</b><small>${new Date(h.ts).toLocaleDateString([],{day:'numeric',month:'short'})} · ${sg(h.score)} / ${h.total} · ${h.correct} correct, ${h.wrong} wrong</small></span></button><button class="ib" data-a="hdel:${h.id}" aria-label="Delete attempt">${ic('trash',18)}</button></div>`};
++const groupOf=p=>p.group||((p.subjects||[]).length===1?p.subjects[0]:'Mixed');
+ function home(){
+   const rs=S?(()=>{const n=S.paper.questions.length,a=Object.keys(S.ans).length,l=Math.max(0,S.paused?S.left/1000:(S.end-Date.now())/1000);return `<section class="resume"><span class="badge warn">${S.paused?'Paused':'In progress'}</span><h3>${esc(S.paper.title)}</h3><p>${a} of ${n} answered · ${hms(l)} left</p><div class="bar"><i style="width:${pc(a,n)}%"></i></div><div class="row"><button class="btn pri" data-a="resume">${ic('play',18)}Resume</button><button class="btn" data-a="discard">${ic('trash',18)}Discard</button></div></section>`})():'';
+-  $.innerHTML=`<div class="screen"><header class="top"><div class="brand"><span class="logo">${LOGO}</span><div><h1>JEE CBT</h1><p>Practice like it’s exam day.</p></div></div><button class="ib" data-a="theme" aria-label="Switch theme">${tIcon()}</button></header>${rs}
+-  <div class="sh"><h2>Mock papers</h2></div>${!ready?'<div class="sk"></div><div class="sk"></div>':list.length?list.map(card).join(''):`<div class="card empty">${ic('info',28)}<p>No papers loaded. Add files to www/papers or check your connection.</p><button class="btn" data-a="retry">Try again</button></div>`}
+-  ${H.length?`<div class="sh"><h2>Recent attempts</h2><button class="lnk" data-a="hclear">Clear all</button></div>${H.slice(0,10).map(hrow).join('')}`:''}</div>`}
++  const tabs=`<div class="tabs" role="tablist">${[['papers','Mock papers',list.length],['done','Attempted',H.length]].map(([k,l,n])=>`<button role="tab" aria-selected="${TAB===k}" class="${TAB===k?'on':''}" data-a="tab:${k}">${l}<span>${n}</span></button>`).join('')}</div>`;
++  let body;
++  if(TAB==='done'){
++    body=H.length?`<div class="sh"><h2>Your attempts</h2><button class="lnk" data-a="hclear">Clear all</button></div>${H.map(hrow).join('')}`
++      :`<div class="card empty">${ic('award',28)}<p>No attempts yet. Finish a mock paper and it will show up here.</p><button class="btn pri" data-a="tab:papers">Browse mock papers</button></div>`}
++  else{
++    const gs=[...new Set(list.map(groupOf))],g=gs.includes(GF)?GF:'all',shown=list.filter(p=>g==='all'||groupOf(p)===g);
++    body=(gs.length>1?`<div class="flt">${['all',...gs].map(k=>`<button class="${g===k?'on':''}" data-a="gf:${esc(k)}">${k==='all'?'All':esc(k)}</button>`).join('')}</div>`:'')
++      +(!ready?'<div class="sk"></div><div class="sk"></div>':shown.length?shown.map(card).join(''):`<div class="card empty">${ic('info',28)}<p>No papers loaded. Add files to www/papers or check your connection.</p><button class="btn" data-a="retry">Try again</button></div>`)}
++  $.innerHTML=`<div class="screen">${hdr('CrackJEE','Practice like it’s exam day.')}${rs}${tabs}${body}</div>`}
+ async function loadList(){try{list=await load('index.json')}catch{list=[]}ready=1;if(route==='home')render(1)}
+ 
+ /* ---------- paper intro ---------- */
+@@ -84,8 +96,8 @@
+   catch{busy(0);toast('Could not load this paper. Check your connection.')}}
+ function info(){const p=P,rows=[];
+   p.subjects.forEach(s=>['A','B'].forEach(c=>{const ix=s.idx.filter(i=>p.questions[i].sec===c);if(ix.length){const q=p.questions[ix[0]];rows.push(`<tr><td><i class="dot" style="background:${s.color}"></i>${esc(s.name)}</td><td>${c} · ${q.type==='num'?'Numerical':'Single correct'}</td><td>${ix.length}</td><td>${sg(q.pos)} / ${q.neg?'−'+q.neg:'0'}</td></tr>`)}}));
+-  $.innerHTML=`<div class="screen"><header class="top"><div class="brand"><button class="ib" data-a="back" aria-label="Back">${ic('back')}</button><div><h1>Before you start</h1></div></div><button class="ib" data-a="theme" aria-label="Switch theme">${tIcon()}</button></header>
+-  <section class="card"><h3 style="font-size:19px">${esc(p.title)}</h3><div class="facts">${fact('timer',p.minutes+' minutes')}${fact('list',p.questions.length+' questions')}${fact('award',p.total+' marks')}</div></section>
++  $.innerHTML=`<div class="screen">${hdr('Before you start','',1)}
++  <section class="card"><h3 style="font-size:19px">${esc(p.title)}</h3><div class="facts">${fact('timer',p.minutes+' minutes')}${fact('list',pl(p.questions.length,'question'))}${fact('award',p.total+' marks')}</div></section>
+   <section class="card"><h3>${ic('list',18)}Paper pattern and marking</h3><table><tr><th>Subject</th><th>Section</th><th>Qs</th><th>Right / wrong</th></tr>${rows.join('')}</table><p><small>Unattempted questions score 0.</small></p></section>
+   <section class="card"><h3>${ic('info',18)}How the test works</h3><ul><li>The timer starts when you tap Start and the test submits itself at zero.</li><li>Answers save automatically. Change or clear them any time.</li><li>Mark for review flags a question. Marked questions still count if answered.</li><li>Leaving the test pauses the timer. Resume from Home.</li><li>Desktop keys: ← → move, 1–4 pick an option, M marks, C clears.</li></ul></section>
+   <section class="card"><h3>Question palette</h3><div class="lg2"><span><b class="pt an"></b>Answered</span><span><b class="pt na"></b>Not answered</span><span><b class="pt"></b>Not visited</span><span><b class="pt mk"></b>Marked</span></div></section>
+@@ -100,7 +112,7 @@
+ 
+ /* ---------- exam ---------- */
+ function exam(){const p=S.paper;
+-  $.innerHTML=`<div class="exam"><div class="xhead"><div class="xbar"><button class="ib" data-a="exit" aria-label="Leave test">${ic('back')}</button><div class="xt"><b>${esc(p.title)}</b><span id="xq"></span></div><div class="timer" id="timer">${ic('timer',18)}<b id="time">00:00:00</b></div><button class="ib pbtn" data-a="pal" aria-label="Question palette">${ic('grid')}</button><button class="btn pri sm" data-a="submit">${ic('send',18)}<span class="hide-s">Submit</span></button></div>${p.subjects.length>1?'<nav class="stabs" id="stabs"></nav>':''}</div><div class="xbody"><section class="qcard" id="qpane"></section><aside class="pal" id="pal"></aside></div><footer class="xfoot" id="xfoot"></footer><div class="scrim" data-a="palx"></div></div>`;
++  $.innerHTML=`<div class="exam"><div class="xhead"><div class="xbar"><button class="ib" data-a="exit" aria-label="Leave test">${ic('back')}</button><span class="logo sm hide-s">${mark(18)}</span><div class="xt"><b>${esc(p.title)}</b><span id="xq"></span></div><div class="timer" id="timer">${ic('timer',18)}<b id="time">00:00:00</b></div><button class="ib pbtn" data-a="pal" aria-label="Question palette">${ic('grid')}</button><button class="btn pri sm" data-a="submit">${ic('send',18)}<span class="hide-s">Submit</span></button></div>${p.subjects.length>1?'<nav class="stabs" id="stabs"></nav>':''}</div><div class="xbody"><section class="qcard" id="qpane"></section><aside class="pal" id="pal"></aside></div><footer class="xfoot" id="xfoot"></footer><div class="scrim" data-a="palx"></div></div>`;
+   WN={};const l=(S.end-Date.now())/1000;[600,300,60].forEach(m=>{if(l<=m)WN[m]=1});paint();clock();tick=setInterval(clock,500)}
+ function clock(){if(!S||S.paused)return;const s=Math.max(0,Math.ceil((S.end-Date.now())/1000));if(!s)return finish(true);
+   const t=el('time');if(t)t.textContent=hms(s);const w=el('timer');if(w)w.className='timer'+(s<=60?' crit':s<=300?' warn':'');
+@@ -121,14 +133,14 @@
+   p.questions.forEach((q,n)=>{const a=S.ans[n],b=subs[q._s];b.total+=q.pos;if(a===undefined)b.skip++;else if(right(q,a)){c++;score+=q.pos;b.correct++;b.score+=q.pos}else{w++;score-=q.neg;lost+=q.neg;b.wrong++;b.score-=q.neg}});
+   const used=S.minutes*60-Math.max(0,(S.paused?S.left:S.end-Date.now())/1000);
+   const r={id:Date.now(),file:S.file,title:p.title,ts:Date.now(),minutes:S.minutes,used,score,total:p.total,correct:c,wrong:w,skip:p.questions.length-c-w,lost,n:p.questions.length,subs,ans:S.ans,mark:S.mark};
+-  H=[r,...H].slice(0,40);put('history',H);V={...r,paper:p};S=null;rm('attempt');rm('attempt_paper');RF={st:'all',sub:'all',n:20};
++  H=[r,...H].slice(0,40);put('history',H);V={...r,paper:p};S=null;rm('attempt');rm('attempt_paper');RF={st:'all',sub:'all',n:20};TAB='done';
+   reset('result');if(auto)toast('Time’s up. Your test was submitted.')}
+ 
+ /* ---------- result + review ---------- */
+ function result(){const r=V,p=pc(r.score,r.total),att=r.correct+r.wrong,acc=pc(r.correct,att),C=+(2*Math.PI*52).toFixed(1);
+   const msg=p>=80?'Excellent work':p>=60?'Solid attempt':p>=35?'Keep practising':'Time to revisit the basics',rated=r.subs.filter(s=>s.total).map(s=>({...s,p:pc(s.score,s.total)})).sort((a,b)=>a.p-b.p);
+   const tips=[r.lost?`${r.lost} marks lost to wrong answers.`:'',r.skip?`${r.skip} question${r.skip>1?'s':''} left unattempted.`:'',rated.length>1?`Weakest subject: ${esc(rated[0].name)} (${rated[0].p}%).`:''].filter(Boolean);
+-  $.innerHTML=`<div class="screen"><header class="top"><div class="brand"><button class="ib" data-a="back" aria-label="Back">${ic('back')}</button><div><h1>Result</h1><p>${esc(r.title)}</p></div></div><button class="ib" data-a="theme" aria-label="Switch theme">${tIcon()}</button></header>
++  $.innerHTML=`<div class="screen">${hdr('Result',r.title,1)}
+   <section class="card rhero"><div class="ring"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52"/><circle id="arc" cx="60" cy="60" r="52" stroke-dasharray="${C}" stroke-dashoffset="${C}"/></svg><div class="v"><b>${sg(r.score).replace('+','')}</b><small>of ${r.total}</small></div></div><div><h2>${msg}</h2><p>${p}% score · ${acc}% accuracy</p><p>${ic('timer',16)}${dur(r.used)} of ${r.minutes} min</p></div></section>
+   <div class="kpis"><div class="ok">${ic('check',18)}<b>${r.correct}</b>Correct</div><div class="bad">${ic('x',18)}<b>${r.wrong}</b>Wrong</div><div>${ic('info',18)}<b>${r.skip}</b>Skipped</div></div>
+   ${r.subs.map(s=>{const n=s.correct+s.wrong+s.skip;return `<div class="card"><div class="sub"><b><i class="dot" style="background:${s.color}"></i>${esc(s.name)}</b><b>${sg(s.score)} / ${s.total}</b></div><div class="seg"><i class="ok" style="width:${pc(s.correct,n)}%"></i><i class="bad" style="width:${pc(s.wrong,n)}%"></i></div><small>${s.correct} correct · ${s.wrong} wrong · ${s.skip} skipped</small></div>`}).join('')}
+@@ -141,7 +153,7 @@
+   return `<article class="card rq ${s}"><div class="rh"><b>Q${n+1}</b><span class="chip" style="--sc:${sb.color}"><i></i>${esc(q.subject)}</span><span class="res ${s}">${s==='ok'?'Correct':s==='bad'?'Wrong':'Skipped'} ${sg(m)}</span></div><div class="qtext">${esc(q.text)}</div>${q.image?`<img src="${esc(q.image)}" alt="Question figure">`:''}${body}${q.solution?`<details class="sol"><summary>Solution</summary><div class="qtext">${esc(q.solution)}</div></details>`:''}</article>`}
+ function review(){const all=V.paper.questions.map((q,n)=>({q,n,s:stat(q,V.ans[n])})),cnt={all:all.length,ok:0,bad:0,skip:0};all.forEach(x=>cnt[x.s]++);
+   const rows=all.filter(x=>(RF.st==='all'||x.s===RF.st)&&(RF.sub==='all'||x.q._s===RF.sub));
+-  $.innerHTML=`<div class="screen"><header class="top"><div class="brand"><button class="ib" data-a="back" aria-label="Back">${ic('back')}</button><div><h1>Review</h1><p>${esc(V.title)}</p></div></div><button class="ib" data-a="theme" aria-label="Switch theme">${tIcon()}</button></header>
++  $.innerHTML=`<div class="screen">${hdr('Review',V.title,1)}
+   <div class="flt">${[['all','All'],['ok','Correct'],['bad','Wrong'],['skip','Skipped']].map(([k,l])=>`<button class="${RF.st===k?'on':''}" data-a="rf:${k}">${l} ${cnt[k]}</button>`).join('')}</div>
+   ${V.paper.subjects.length>1?`<div class="flt">${[['all','All subjects'],...V.paper.subjects.map((s,k)=>[k,s.name])].map(([k,l])=>`<button class="${RF.sub===k?'on':''}" data-a="rs:${k}">${esc(l)}</button>`).join('')}</div>`:''}
+   ${rows.length?rows.slice(0,RF.n).map(rq).join(''):`<div class="card empty">${ic('info',28)}<p>No questions match this filter.</p></div>`}${rows.length>RF.n?`<button class="btn block" data-a="more">Show more (${rows.length-RF.n} left)</button>`:''}</div>`}
+@@ -151,7 +163,7 @@
+ function render(keep){clearInterval(tick);({home,info,exam,result,review}[route]||home)();math($);if(!keep)scrollTo(0,0)}
+ function act(a,n){
+   switch(a){
+-    case'theme':return theme();case'back':return back();case'home':return reset();case'open':return openPaper(n);case'begin':return begin();case'resume':return resume();
++    case'tab':TAB=n;return render(1);case'gf':GF=n;return render(1);case'theme':return theme();case'back':return back();case'home':return reset();case'open':return openPaper(n);case'begin':return begin();case'resume':return resume();
+     case'retry':ready=0;render(1);return loadList();case'review':return push('review');case'retake':return openPaper(V.file);case'hopen':return hopen(n);
+     case'more':RF.n+=20;return render(1);case'rf':RF.st=n;RF.n=20;return render(1);case'rs':RF.sub=n==='all'?n:+n;RF.n=20;return render(1);
+     case'discard':return modal({icon:'trash',tone:'bad',title:'Discard this test?',body:'Your saved answers and progress will be deleted.',actions:[{t:'Discard',c:'danger',f:()=>{S=null;rm('attempt');rm('attempt_paper');render(1)}},{t:'Cancel',c:'pri'}]});
+@@ -182,3 +194,6 @@
+ {const s=history.state;if(!s||!s.app){history.replaceState({r:'root',d:-1,app:1},'');history.pushState(st('home'),'')}else{route=s.r;depth=Math.max(0,s.d);if(s.r==='root'){route='home';depth=0;history.pushState(st('home'),'')}}}
+ if(S&&!S.paused){S.end<=Date.now()?finish(true):reset('exam')}else if(!okR(route))reset();else render();
+ loadList();
++
++/* ---------- splash: logo loader for ~3.2 s, then the app ---------- */
++{const sp=el('splash');if(sp)setTimeout(()=>{sp.classList.add('out');setTimeout(()=>sp.remove(),500)},3200)}
+diff -ruN a/www/index.html b/www/index.html
+--- a/www/index.html	2026-12-08 21:32:05.972783217 +0530
++++ b/www/index.html	2026-12-08 21:32:47.044469418 +0530
+@@ -1,8 +1,9 @@
+ <!doctype html><html lang="en"><head><meta charset="utf-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+-<meta name="theme-color" content="#EFF2F8"><meta name="color-scheme" content="light dark">
+-<title>JEE CBT</title>
++<meta name="theme-color" content="#FFFFFF"><meta name="color-scheme" content="light dark">
++<title>CrackJEE</title>
+ <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%232B46D9'/%3E%3Ccircle cx='11' cy='11' r='3.5' fill='none' stroke='%23fff' stroke-width='2'/%3E%3Ccircle cx='21' cy='11' r='3.5' fill='none' stroke='%23fff' stroke-width='2'/%3E%3Ccircle cx='11' cy='21' r='3.5' fill='none' stroke='%23fff' stroke-width='2'/%3E%3Ccircle cx='21' cy='21' r='4' fill='%23fff'/%3E%3C/svg%3E">
+ <link rel="stylesheet" href="vendor/katex.min.css"><link rel="stylesheet" href="style.css"></head>
+-<body><main id="app"></main><div id="ovl"></div><div id="toast" role="status" aria-live="polite"></div><div id="busy" hidden><i></i></div>
++<body><div id="splash" role="status" aria-label="Loading CrackJEE"><div class="sp-in"><div class="sp-logo"><svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="7.5" cy="7.5" r="3"/><circle cx="16.5" cy="7.5" r="3"/><circle cx="7.5" cy="16.5" r="3"/><circle cx="16.5" cy="16.5" r="3.4" fill="currentColor"/></svg></div><h1>CrackJEE</h1><p>Practice like it’s exam day.</p><div class="sp-bar"><i></i></div></div></div>
++<main id="app"></main><div id="ovl"></div><div id="toast" role="status" aria-live="polite"></div><div id="busy" hidden><i></i></div>
+ <script src="vendor/katex.min.js"></script><script src="vendor/contrib/auto-render.min.js"></script><script src="app.js"></script></body></html>
+diff -ruN a/www/papers/chemistry-1.json b/www/papers/chemistry-1.json
+--- a/www/papers/chemistry-1.json	1970-01-01 05:30:00.000000000 +0530
++++ b/www/papers/chemistry-1.json	2026-12-08 21:32:47.044560020 +0530
+@@ -0,0 +1,47 @@
++{
++ "title": "Mock Paper 1 – Chemistry",
++ "minutes": 10,
++ "marking": {
++  "mcq": {
++   "correct": 4,
++   "wrong": 1
++  },
++  "num": {
++   "correct": 4,
++   "wrong": 0
++  }
++ },
++ "questions": [
++  {
++   "subject": "Chemistry",
++   "type": "mcq",
++   "text": "Which element has the highest electronegativity?",
++   "options": [
++    "Cl",
++    "F",
++    "O",
++    "N"
++   ],
++   "answer": 1
++  },
++  {
++   "subject": "Chemistry",
++   "type": "mcq",
++   "text": "The hybridisation of carbon in methane is:",
++   "options": [
++    "sp",
++    "sp²",
++    "sp³",
++    "sp³d"
++   ],
++   "answer": 2
++  },
++  {
++   "subject": "Chemistry",
++   "type": "num",
++   "text": "pH of a 0.01 M HCl solution.",
++   "answer": 2,
++   "solution": "$pH=-\\log(0.01)=2$"
++  }
++ ]
++}
+\ No newline at end of file
+diff -ruN a/www/papers/chemistry-2.json b/www/papers/chemistry-2.json
+--- a/www/papers/chemistry-2.json	1970-01-01 05:30:00.000000000 +0530
++++ b/www/papers/chemistry-2.json	2026-12-08 21:32:47.044568563 +0530
+@@ -0,0 +1,18 @@
++{
++ "title": "Mock Paper 2 – Chemistry",
++ "minutes": 3,
++ "questions": [
++  {
++   "subject": "Chemistry",
++   "type": "mcq",
++   "text": "The number of moles in 36 g of water is:",
++   "options": [
++    "1",
++    "2",
++    "3",
++    "4"
++   ],
++   "answer": 1
++  }
++ ]
++}
+\ No newline at end of file
+diff -ruN a/www/papers/demo-structured.json b/www/papers/demo-structured.json
+--- a/www/papers/demo-structured.json	2026-12-08 21:32:05.972852690 +0530
++++ b/www/papers/demo-structured.json	2026-12-08 21:32:47.044533245 +0530
+@@ -1,13 +1,112 @@
+-{"title":"JEE Main style demo (3 subjects)","minutes":30,
+-"marking":{"mcq":{"correct":4,"wrong":1},"num":{"correct":4,"wrong":0}},
+-"questions":[
+-{"subject":"Physics","type":"mcq","text":"A particle moves on a straight line with $v=3t^2$ m/s. Its displacement from t = 0 to t = 2 s is:","options":["4 m","8 m","12 m","24 m"],"answer":1,"solution":"$s=\\int_0^2 3t^2\\,dt=[t^3]_0^2=8$ m"},
+-{"subject":"Physics","type":"mcq","text":"The SI unit of magnetic flux is:","options":["Tesla","Weber","Henry","Gauss"],"answer":1,"solution":"Flux = B × A, measured in weber (Wb)."},
+-{"subject":"Physics","type":"num","text":"Kinetic energy (in J) of a 2 kg body moving at 3 m/s.","answer":9,"solution":"$K=\\frac12 mv^2=\\frac12\\cdot2\\cdot9=9$ J"},
+-{"subject":"Chemistry","type":"mcq","text":"Which element has the highest electronegativity?","options":["Cl","F","O","N"],"answer":1},
+-{"subject":"Chemistry","type":"mcq","text":"The hybridisation of carbon in methane is:","options":["sp","sp²","sp³","sp³d"],"answer":2},
+-{"subject":"Chemistry","type":"num","text":"pH of a 0.01 M HCl solution.","answer":2,"solution":"$pH=-\\log(0.01)=2$"},
+-{"subject":"Mathematics","type":"mcq","text":"The minimum value of $f(x)=x^2-4x+3$ is:","options":["−1","0","1","3"],"answer":0,"solution":"$f(x)=(x-2)^2-1$, so the minimum is $-1$."},
+-{"subject":"Mathematics","type":"mcq","text":"The value of $\\sin 30^\\circ+\\cos 60^\\circ$ is:","options":["1/2","1","3/2","2"],"answer":1},
+-{"subject":"Mathematics","type":"num","text":"Number of distinct arrangements of the letters of the word LEVEL.","answer":30,"solution":"$\\frac{5!}{2!\\,2!}=30$"}
+-]}
++{
++ "title": "Mock Paper 1 – Mixed",
++ "minutes": 30,
++ "marking": {
++  "mcq": {
++   "correct": 4,
++   "wrong": 1
++  },
++  "num": {
++   "correct": 4,
++   "wrong": 0
++  }
++ },
++ "questions": [
++  {
++   "subject": "Physics",
++   "type": "mcq",
++   "text": "A particle moves on a straight line with $v=3t^2$ m/s. Its displacement from t = 0 to t = 2 s is:",
++   "options": [
++    "4 m",
++    "8 m",
++    "12 m",
++    "24 m"
++   ],
++   "answer": 1,
++   "solution": "$s=\\int_0^2 3t^2\\,dt=[t^3]_0^2=8$ m"
++  },
++  {
++   "subject": "Physics",
++   "type": "mcq",
++   "text": "The SI unit of magnetic flux is:",
++   "options": [
++    "Tesla",
++    "Weber",
++    "Henry",
++    "Gauss"
++   ],
++   "answer": 1,
++   "solution": "Flux = B × A, measured in weber (Wb)."
++  },
++  {
++   "subject": "Physics",
++   "type": "num",
++   "text": "Kinetic energy (in J) of a 2 kg body moving at 3 m/s.",
++   "answer": 9,
++   "solution": "$K=\\frac12 mv^2=\\frac12\\cdot2\\cdot9=9$ J"
++  },
++  {
++   "subject": "Chemistry",
++   "type": "mcq",
++   "text": "Which element has the highest electronegativity?",
++   "options": [
++    "Cl",
++    "F",
++    "O",
++    "N"
++   ],
++   "answer": 1
++  },
++  {
++   "subject": "Chemistry",
++   "type": "mcq",
++   "text": "The hybridisation of carbon in methane is:",
++   "options": [
++    "sp",
++    "sp²",
++    "sp³",
++    "sp³d"
++   ],
++   "answer": 2
++  },
++  {
++   "subject": "Chemistry",
++   "type": "num",
++   "text": "pH of a 0.01 M HCl solution.",
++   "answer": 2,
++   "solution": "$pH=-\\log(0.01)=2$"
++  },
++  {
++   "subject": "Mathematics",
++   "type": "mcq",
++   "text": "The minimum value of $f(x)=x^2-4x+3$ is:",
++   "options": [
++    "−1",
++    "0",
++    "1",
++    "3"
++   ],
++   "answer": 0,
++   "solution": "$f(x)=(x-2)^2-1$, so the minimum is $-1$."
++  },
++  {
++   "subject": "Mathematics",
++   "type": "mcq",
++   "text": "The value of $\\sin 30^\\circ+\\cos 60^\\circ$ is:",
++   "options": [
++    "1/2",
++    "1",
++    "3/2",
++    "2"
++   ],
++   "answer": 1
++  },
++  {
++   "subject": "Mathematics",
++   "type": "num",
++   "text": "Number of distinct arrangements of the letters of the word LEVEL.",
++   "answer": 30,
++   "solution": "$\\frac{5!}{2!\\,2!}=30$"
++  }
++ ]
++}
+\ No newline at end of file
+diff -ruN a/www/papers/index.json b/www/papers/index.json
+--- a/www/papers/index.json	2026-12-08 21:32:05.972925149 +0530
++++ b/www/papers/index.json	2026-12-08 21:32:47.044542780 +0530
+@@ -1,2 +1,94 @@
+-[{"title":"JEE Main style demo (3 subjects)","file":"demo-structured.json","minutes":30,"count":9,"subjects":["Physics","Chemistry","Mathematics"],"marks":36},
+-{"title":"Sample paper (demo, not a real JEE paper)","file":"sample.json","minutes":10,"count":3,"subjects":["Physics","Chemistry","Mathematics"],"marks":12}]
++[
++ {
++  "title": "Mock Paper 1 – Mixed",
++  "file": "demo-structured.json",
++  "minutes": 30,
++  "count": 9,
++  "subjects": [
++   "Physics",
++   "Chemistry",
++   "Mathematics"
++  ],
++  "marks": 36,
++  "group": "Mixed"
++ },
++ {
++  "title": "Mock Paper 2 – Mixed",
++  "file": "sample.json",
++  "minutes": 10,
++  "count": 3,
++  "subjects": [
++   "Physics",
++   "Chemistry",
++   "Mathematics"
++  ],
++  "marks": 12,
++  "group": "Mixed"
++ },
++ {
++  "title": "Mock Paper 1 – Physics",
++  "file": "physics-1.json",
++  "minutes": 10,
++  "count": 3,
++  "subjects": [
++   "Physics"
++  ],
++  "marks": 12,
++  "group": "Physics"
++ },
++ {
++  "title": "Mock Paper 2 – Physics",
++  "file": "physics-2.json",
++  "minutes": 3,
++  "count": 1,
++  "subjects": [
++   "Physics"
++  ],
++  "marks": 4,
++  "group": "Physics"
++ },
++ {
++  "title": "Mock Paper 1 – Chemistry",
++  "file": "chemistry-1.json",
++  "minutes": 10,
++  "count": 3,
++  "subjects": [
++   "Chemistry"
++  ],
++  "marks": 12,
++  "group": "Chemistry"
++ },
++ {
++  "title": "Mock Paper 2 – Chemistry",
++  "file": "chemistry-2.json",
++  "minutes": 3,
++  "count": 1,
++  "subjects": [
++   "Chemistry"
++  ],
++  "marks": 4,
++  "group": "Chemistry"
++ },
++ {
++  "title": "Mock Paper 1 – Mathematics",
++  "file": "maths-1.json",
++  "minutes": 10,
++  "count": 3,
++  "subjects": [
++   "Mathematics"
++  ],
++  "marks": 12,
++  "group": "Mathematics"
++ },
++ {
++  "title": "Mock Paper 2 – Mathematics",
++  "file": "maths-2.json",
++  "minutes": 3,
++  "count": 1,
++  "subjects": [
++   "Mathematics"
++  ],
++  "marks": 4,
++  "group": "Mathematics"
++ }
++]
+\ No newline at end of file
+diff -ruN a/www/papers/maths-1.json b/www/papers/maths-1.json
+--- a/www/papers/maths-1.json	1970-01-01 05:30:00.000000000 +0530
++++ b/www/papers/maths-1.json	2026-12-08 21:32:47.044577365 +0530
+@@ -0,0 +1,48 @@
++{
++ "title": "Mock Paper 1 – Mathematics",
++ "minutes": 10,
++ "marking": {
++  "mcq": {
++   "correct": 4,
++   "wrong": 1
++  },
++  "num": {
++   "correct": 4,
++   "wrong": 0
++  }
++ },
++ "questions": [
++  {
++   "subject": "Mathematics",
++   "type": "mcq",
++   "text": "The minimum value of $f(x)=x^2-4x+3$ is:",
++   "options": [
++    "−1",
++    "0",
++    "1",
++    "3"
++   ],
++   "answer": 0,
++   "solution": "$f(x)=(x-2)^2-1$, so the minimum is $-1$."
++  },
++  {
++   "subject": "Mathematics",
++   "type": "mcq",
++   "text": "The value of $\\sin 30^\\circ+\\cos 60^\\circ$ is:",
++   "options": [
++    "1/2",
++    "1",
++    "3/2",
++    "2"
++   ],
++   "answer": 1
++  },
++  {
++   "subject": "Mathematics",
++   "type": "num",
++   "text": "Number of distinct arrangements of the letters of the word LEVEL.",
++   "answer": 30,
++   "solution": "$\\frac{5!}{2!\\,2!}=30$"
++  }
++ ]
++}
+\ No newline at end of file
+diff -ruN a/www/papers/maths-2.json b/www/papers/maths-2.json
+--- a/www/papers/maths-2.json	1970-01-01 05:30:00.000000000 +0530
++++ b/www/papers/maths-2.json	2026-12-08 21:32:47.044585387 +0530
+@@ -0,0 +1,12 @@
++{
++ "title": "Mock Paper 2 – Mathematics",
++ "minutes": 3,
++ "questions": [
++  {
++   "subject": "Mathematics",
++   "type": "num",
++   "text": "Find the sum of the roots of x² − 7x + 12 = 0.",
++   "answer": 7
++  }
++ ]
++}
+\ No newline at end of file
+diff -ruN a/www/papers/physics-1.json b/www/papers/physics-1.json
+--- a/www/papers/physics-1.json	1970-01-01 05:30:00.000000000 +0530
++++ b/www/papers/physics-1.json	2026-12-08 21:32:47.044509764 +0530
+@@ -0,0 +1,49 @@
++{
++ "title": "Mock Paper 1 – Physics",
++ "minutes": 10,
++ "marking": {
++  "mcq": {
++   "correct": 4,
++   "wrong": 1
++  },
++  "num": {
++   "correct": 4,
++   "wrong": 0
++  }
++ },
++ "questions": [
++  {
++   "subject": "Physics",
++   "type": "mcq",
++   "text": "A particle moves on a straight line with $v=3t^2$ m/s. Its displacement from t = 0 to t = 2 s is:",
++   "options": [
++    "4 m",
++    "8 m",
++    "12 m",
++    "24 m"
++   ],
++   "answer": 1,
++   "solution": "$s=\\int_0^2 3t^2\\,dt=[t^3]_0^2=8$ m"
++  },
++  {
++   "subject": "Physics",
++   "type": "mcq",
++   "text": "The SI unit of magnetic flux is:",
++   "options": [
++    "Tesla",
++    "Weber",
++    "Henry",
++    "Gauss"
++   ],
++   "answer": 1,
++   "solution": "Flux = B × A, measured in weber (Wb)."
++  },
++  {
++   "subject": "Physics",
++   "type": "num",
++   "text": "Kinetic energy (in J) of a 2 kg body moving at 3 m/s.",
++   "answer": 9,
++   "solution": "$K=\\frac12 mv^2=\\frac12\\cdot2\\cdot9=9$ J"
++  }
++ ]
++}
+\ No newline at end of file
+diff -ruN a/www/papers/physics-2.json b/www/papers/physics-2.json
+--- a/www/papers/physics-2.json	1970-01-01 05:30:00.000000000 +0530
++++ b/www/papers/physics-2.json	2026-12-08 21:32:47.044523147 +0530
+@@ -0,0 +1,18 @@
++{
++ "title": "Mock Paper 2 – Physics",
++ "minutes": 3,
++ "questions": [
++  {
++   "subject": "Physics",
++   "type": "mcq",
++   "text": "A body starts from rest with acceleration 2 m/s². Distance covered in 3 s is:",
++   "options": [
++    "3 m",
++    "6 m",
++    "9 m",
++    "18 m"
++   ],
++   "answer": 2
++  }
++ ]
++}
+\ No newline at end of file
+diff -ruN a/www/papers/sample.json b/www/papers/sample.json
+--- a/www/papers/sample.json	2026-12-08 21:32:05.972968625 +0530
++++ b/www/papers/sample.json	2026-12-08 21:32:47.044552019 +0530
+@@ -1,5 +1,36 @@
+-{"title":"Sample paper","minutes":10,"questions":[
+-{"subject":"Physics","type":"mcq","text":"A body starts from rest with acceleration 2 m/s². Distance covered in 3 s is:","options":["3 m","6 m","9 m","18 m"],"answer":2},
+-{"subject":"Chemistry","type":"mcq","text":"The number of moles in 36 g of water is:","options":["1","2","3","4"],"answer":1},
+-{"subject":"Mathematics","type":"num","text":"Find the sum of the roots of x² − 7x + 12 = 0.","answer":7}
+-]}
++{
++ "title": "Mock Paper 2 – Mixed",
++ "minutes": 10,
++ "questions": [
++  {
++   "subject": "Physics",
++   "type": "mcq",
++   "text": "A body starts from rest with acceleration 2 m/s². Distance covered in 3 s is:",
++   "options": [
++    "3 m",
++    "6 m",
++    "9 m",
++    "18 m"
++   ],
++   "answer": 2
++  },
++  {
++   "subject": "Chemistry",
++   "type": "mcq",
++   "text": "The number of moles in 36 g of water is:",
++   "options": [
++    "1",
++    "2",
++    "3",
++    "4"
++   ],
++   "answer": 1
++  },
++  {
++   "subject": "Mathematics",
++   "type": "num",
++   "text": "Find the sum of the roots of x² − 7x + 12 = 0.",
++   "answer": 7
++  }
++ ]
++}
+\ No newline at end of file
+diff -ruN a/www/style.css b/www/style.css
+--- a/www/style.css	2026-12-08 21:32:05.972744420 +0530
++++ b/www/style.css	2026-12-08 21:32:47.044451441 +0530
+@@ -1,4 +1,4 @@
+-:root{--bg:#EFF2F8;--bg2:#E5E9F3;--card:#fff;--text:#0E1530;--mute:#5A6485;--line:#DDE2EE;--pri:#2B46D9;--on:#fff;--soft:#E8ECFF;--ok:#13875A;--oks:#E1F5EC;--bad:#D23F47;--bads:#FDE8EA;--warn:#B86E00;--warns:#FFF0D2;--mark:#7A4FDB;--sh:0 10px 30px rgba(16,24,64,.12);--f:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color-scheme:light}
++:root{--bg:#FFFFFF;--bg2:#F1F4FA;--card:#fff;--text:#0E1530;--mute:#5A6485;--line:#E3E7F0;--pri:#2B46D9;--on:#fff;--soft:#E8ECFF;--ok:#13875A;--oks:#E1F5EC;--bad:#D23F47;--bads:#FDE8EA;--warn:#B86E00;--warns:#FFF0D2;--mark:#7A4FDB;--sh:0 10px 30px rgba(16,24,64,.12);--f:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color-scheme:light}
+ [data-theme=dark]{--bg:#0A0F20;--bg2:#10172C;--card:#141C36;--text:#E9ECFA;--mute:#93A0C9;--line:#26305A;--pri:#8097FF;--on:#0A0F20;--soft:#1B2550;--ok:#4FCB92;--oks:#12302A;--bad:#FF7B83;--bads:#3A1A24;--warn:#F2B04D;--warns:#3A2C12;--mark:#B79BFF;--sh:0 10px 30px rgba(0,0,0,.5);color-scheme:dark}
+ *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+ body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 var(--f);-webkit-font-smoothing:antialiased;overscroll-behavior-y:contain;touch-action:manipulation;position:relative}
+@@ -8,8 +8,9 @@
+ .ic{flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.ic.fill{fill:currentColor}
+ .screen{max-width:760px;margin:auto;padding:calc(14px + env(safe-area-inset-top)) 16px calc(40px + env(safe-area-inset-bottom))}
+ .top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:4px 0 20px}.brand{display:flex;align-items:center;gap:12px;min-width:0}
+-.brand h1{font-size:24px;line-height:1.1;font-weight:800;letter-spacing:-.02em}.brand p{color:var(--mute);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
++.brand h1{font-size:24px;line-height:1.1;font-weight:800;letter-spacing:-.02em;color:var(--pri)}.brand p{color:var(--mute);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .logo{width:46px;height:46px;border-radius:15px;background:var(--pri);color:var(--on);display:grid;place-items:center;flex:none}
++.logo.sm{width:34px;height:34px;border-radius:11px}
+ .ib{width:44px;height:44px;flex:none;display:grid;place-items:center;border-radius:14px;background:var(--card);border:1px solid var(--line)}
+ .btn{min-height:46px;padding:0 16px;border-radius:14px;border:1px solid var(--line);background:var(--card);font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:transform .1s}
+ .btn:active,.ib:active,.pc:active{transform:scale(.97)}.btn:disabled{opacity:.4}.btn.pri{background:var(--pri);border-color:var(--pri);color:var(--on)}.btn.sm{min-height:40px;padding:0 12px}.btn.block{width:100%}.btn.lg{min-height:56px;font-size:17px}
+@@ -79,3 +80,18 @@
+ #toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translate(-50%,20px);background:var(--text);color:var(--bg);padding:10px 16px;border-radius:99px;font-weight:600;font-size:14px;opacity:0;pointer-events:none;transition:.25s;z-index:120;max-width:90vw;text-align:center}#toast.show{opacity:1;transform:translate(-50%,0)}
+ #busy{position:fixed;inset:0;z-index:110;display:grid;place-items:center;background:rgba(8,12,30,.3)}#busy[hidden]{display:none}#busy i{width:38px;height:38px;border-radius:50%;border:4px solid var(--line);border-top-color:var(--pri);animation:sp .7s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
+ @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
++
++/* tabs: mock papers / attempted */
++.tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:5px;margin:4px 0 14px;background:var(--card);border:1px solid var(--line);border-radius:18px}
++.tabs button{height:44px;border:0;border-radius:14px;background:none;font-weight:700;color:var(--mute);display:flex;align-items:center;justify-content:center;gap:8px}
++.tabs button span{min-width:22px;height:22px;padding:0 6px;border-radius:99px;background:var(--bg2);color:var(--mute);font-size:12px;display:grid;place-items:center}
++.tabs .on{background:var(--pri);color:var(--on)}.tabs .on span{background:color-mix(in srgb,var(--on) 22%,transparent);color:var(--on)}
++.resume{margin-bottom:14px}
++/* splash loader */
++#splash{position:fixed;inset:0;z-index:300;display:grid;place-items:center;background:var(--bg);transition:opacity .45s,visibility .45s}#splash.out{opacity:0;visibility:hidden}
++.sp-in{display:grid;justify-items:center;text-align:center;padding:24px}
++.sp-logo{width:112px;height:112px;border-radius:34px;background:var(--pri);color:var(--on);display:grid;place-items:center;margin-bottom:18px;box-shadow:0 16px 36px color-mix(in srgb,var(--pri) 32%,transparent);animation:pop .7s cubic-bezier(.2,.9,.3,1.25)}
++.sp-in h1{font-size:36px;font-weight:800;letter-spacing:-.02em;color:var(--pri);line-height:1.1}.sp-in p{color:var(--mute);font-size:14px;margin-top:4px}
++.sp-bar{width:150px;height:4px;border-radius:9px;background:var(--line);overflow:hidden;margin-top:26px}.sp-bar i{display:block;height:100%;background:var(--pri);transform-origin:left;animation:ld 3.2s cubic-bezier(.4,0,.2,1) forwards}
++@keyframes ld{from{transform:scaleX(0)}to{transform:scaleX(1)}}@keyframes pop{from{transform:scale(.6);opacity:0}}
++[hidden]{display:none!important}

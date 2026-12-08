@@ -1,0 +1,12 @@
+﻿node_modules/
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.pem
+.gradle/
+build/
+android/.gradle/
+android/app/build/
+local.properties
